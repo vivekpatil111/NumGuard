@@ -33,6 +33,7 @@ def _cmd_eval(args: argparse.Namespace) -> None:
         temperature=args.temperature,
         task_kwargs=task_kwargs or None,
         progress=not args.no_progress,
+        max_workers=args.workers,
     )
     print(format_metrics_table([result.to_dict()]))
     if args.output:
@@ -75,6 +76,12 @@ def build_parser() -> argparse.ArgumentParser:
     eval_parser.add_argument("--max-tokens", type=int, default=16)
     eval_parser.add_argument("--temperature", type=float, default=0.0)
     eval_parser.add_argument("--output", default=None, help="Where to save the full JSON result")
+    eval_parser.add_argument(
+        "--workers",
+        type=int,
+        default=1,
+        help="Concurrent model calls (threads). Mainly helps API backends; default 1 runs sequentially.",
+    )
     eval_parser.add_argument("--no-progress", action="store_true", help="Disable the progress bar")
     eval_parser.set_defaults(func=_cmd_eval)
 

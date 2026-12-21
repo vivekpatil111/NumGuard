@@ -99,6 +99,21 @@ data and any real dataset, so a shot is never also the item being evaluated:
 shots than a task has exemplars raises a clear error rather than silently
 truncating.
 
+## Parallel evaluation
+
+`--workers N` runs N model calls concurrently (threads), instead of one example
+at a time:
+
+```bash
+numguard eval --task fin_sentiment --model openai:gpt-4o-mini --limit 200 --workers 8
+```
+
+This mainly speeds up I/O-bound backends (OpenAI, Anthropic), where most of the
+time is spent waiting on the network rather than on local computation. Results
+are unaffected by `--workers`: records always come back in the same order as
+`--workers 1`, and the metrics are identical. The default, `--workers 1`, runs
+sequentially.
+
 ## Model backends
 
 | Backend | Spec example | Notes |
