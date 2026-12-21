@@ -8,6 +8,7 @@ from pathlib import Path
 from ..metrics import classification_report
 from ..registry import register_task
 from .base import Example, Task
+from .hf_utils import load_hf_split
 
 LABELS = ("up", "down")
 
@@ -30,21 +31,71 @@ likely go up or down in the short term? Answer with a single word: up or down.
 Headline: {headline}
 Direction:"""
 
+# Defaults point at zeroshot/twitter-financial-news-sentiment, a public finance-tweet
+# sentiment dataset labeled Bearish/Bullish/Neutral. We reuse it for this binary
+# up/down task by mapping Bullish->up, Bearish->down, and dropping Neutral rows.
+# https://huggingface.co/datasets/zeroshot/twitter-financial-news-sentiment
+DEFAULT_HF_DATASET = "zeroshot/twitter-financial-news-sentiment"
+DEFAULT_HF_CONFIG = None
+DEFAULT_HF_SPLIT = "validation"
+DEFAULT_TEXT_FIELD = "text"
+DEFAULT_LABEL_FIELD = "label"
+DEFAULT_LABEL_MAP = {0: "down", 1: "up"}  # 2 (Neutral) is dropped, see _load_from_hf
+
 
 @register_task("headline_direction")
 class HeadlineDirectionTask(Task):
     name = "headline_direction"
 
-    def __init__(self, data_path: str | None = None):
+    def __init__(
+        self,
+        data_path: str | None = None,
+        hf_dataset: str | None = None,
+        hf_config: str | None = DEFAULT_HF_CONFIG,
+        hf_split: str = DEFAULT_HF_SPLIT,
+        text_field: str = DEFAULT_TEXT_FIELD,
+        label_field: str = DEFAULT_LABEL_FIELD,
+        label_map: dict[int, str] | None = None,
+    ):
         self.data_path = data_path
+        self.hf_dataset = hf_dataset
+        self.hf_config = hf_config
+        self.hf_split = hf_split
+        self.text_field = text_field
+        self.label_field = label_field
+        self.label_map = label_map
+
+    def _load_from_hf(self, limit: int | None) -> list[dict]:
+        # Load the whole split (no slice) first: this dataset has a third, "neutral"
+        # label we drop, so slicing before filtering could leave fewer than `limit`
+        # binary examples even when more are available further into the split.
+        ds = load_hf_split(self.hf_dataset, self.hf_config, self.hf_split, limit=None)
+
+        label_map = self.label_map
+        if label_map is None and self.hf_dataset == DEFAULT_HF_DATASET:
+            label_map = DEFAULT_LABEL_MAP
+
+        rows = []
+        for row in ds:
+            label = row[self.label_field]
+            if label_map is not None:
+                if label not in label_map:
+                    continue  # e.g. drop Neutral rows for the default dataset
+                label = label_map[label]
+            rows.append({"headline": row[self.text_field], "label": str(label).lower()})
+            if limit is not None and len(rows) >= limit:
+                break
+        return rows
 
     def load_examples(self, limit: int | None = None) -> list[Example]:
         if self.data_path:
             rows = [json.loads(line) for line in Path(self.data_path).read_text().splitlines() if line.strip()]
+            if limit is not None:
+                rows = rows[:limit]
+        elif self.hf_dataset:
+            rows = self._load_from_hf(limit)
         else:
-            rows = _DEMO_EXAMPLES
-        if limit is not None:
-            rows = rows[:limit]
+            rows = _DEMO_EXAMPLES[:limit] if limit is not None else _DEMO_EXAMPLES
         return [
             Example(id=f"headline_direction-{i}", inputs={"headline": row["headline"]}, gold=row["label"])
             for i, row in enumerate(rows)

@@ -46,26 +46,36 @@ numguard leaderboard results/*.json
 | --- | --- | --- |
 | Financial sentiment | `fin_sentiment` | 3-way classification: positive / negative / neutral |
 | Headline direction | `headline_direction` | Binary: does the headline imply the stock goes up or down |
-| Financial QA | `fin_qa` | Short-answer extraction from a context passage, scored by (normalized) exact match |
+| Financial QA | `fin_qa` | Short-answer extraction from a context passage, scored by exact match and token-F1 |
 
 Each task ships with a small built-in demo dataset so it runs with zero setup.
 For real evaluation, either:
 
-- point it at a Hugging Face dataset with `--hf-dataset`, or
+- point it at a Hugging Face dataset with `--hf-dataset` (each task has a
+  recommended default, shown below), or
 - point it at your own data with `--data-path your_data.jsonl` (one JSON object
   per line; see each task's module under `numguard/tasks/` for the expected fields).
 
-`fin_sentiment` defaults to [FinanceInc/auditor_sentiment](https://huggingface.co/datasets/FinanceInc/auditor_sentiment)
-(sentence-level financial sentiment, labeled negative/neutral/positive) when
-`--hf-dataset` is passed with no dataset name:
-
 ```bash
 pip install -e ".[data]"
-numguard eval --task fin_sentiment --model echo:neutral --hf-dataset FinanceInc/auditor_sentiment
-# or point at a different split / a different dataset entirely:
+
+# fin_sentiment <- FinanceInc/auditor_sentiment (negative/neutral/positive)
 numguard eval --task fin_sentiment --model openai:gpt-4o-mini \
-    --hf-dataset FinanceInc/auditor_sentiment --hf-split train --limit 100
+    --hf-dataset FinanceInc/auditor_sentiment --limit 100
+
+# headline_direction <- zeroshot/twitter-financial-news-sentiment
+# (Bullish/Bearish mapped to up/down; Neutral rows are dropped)
+numguard eval --task headline_direction --model openai:gpt-4o-mini \
+    --hf-dataset zeroshot/twitter-financial-news-sentiment --limit 100
+
+# fin_qa <- virattt/financial-qa-10K (10-K filing question/context/answer triples)
+numguard eval --task fin_qa --model openai:gpt-4o-mini \
+    --hf-dataset virattt/financial-qa-10K --limit 100
 ```
+
+`--hf-config` and `--hf-split` are also available to point at a different config
+or split of the same dataset, or of a different one entirely (field names can be
+overridden from Python; see each task's constructor).
 
 ## Model backends
 

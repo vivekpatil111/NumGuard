@@ -8,6 +8,7 @@ from pathlib import Path
 from ..metrics import classification_report
 from ..registry import register_task
 from .base import Example, Task
+from .hf_utils import load_hf_split
 
 LABELS = ("positive", "negative", "neutral")
 
@@ -76,15 +77,7 @@ class FinancialSentimentTask(Task):
         self.label_map = label_map
 
     def _load_from_hf(self, limit: int | None) -> list[dict]:
-        try:
-            from datasets import load_dataset
-        except ImportError as exc:
-            raise ImportError(
-                "Loading a Hugging Face dataset needs the datasets package: pip install numguard[data]"
-            ) from exc
-
-        split = f"{self.hf_split}[:{limit}]" if limit is not None else self.hf_split
-        ds = load_dataset(self.hf_dataset, self.hf_config, split=split)
+        ds = load_hf_split(self.hf_dataset, self.hf_config, self.hf_split, limit)
 
         label_feature = ds.features.get(self.label_field)
         to_label_name = getattr(label_feature, "int2str", None)

@@ -1,13 +1,15 @@
-"""Short-answer financial QA: exact-match (normalized) scoring."""
+"""Short-answer financial QA: exact-match and token-F1 (SQuAD-style) scoring."""
 
 from __future__ import annotations
 
 import json
 import re
+from collections import Counter
 from pathlib import Path
 
 from ..registry import register_task
 from .base import Example, Task
+from .hf_utils import load_hf_split
 
 # Original demo set. Pass data_path= for a real JSONL file:
 # {"context": ..., "question": ..., "answer": ...}
@@ -41,6 +43,18 @@ Context: {context}
 Question: {question}
 Answer:"""
 
+# Defaults point at virattt/financial-qa-10K, a public question/context/answer dataset
+# built from company 10-K filings. Its answers are full sentences rather than short
+# spans, so exact_match alone is a harsh metric here -- token_f1 (SQuAD-style overlap)
+# is reported alongside it for a more informative signal.
+# https://huggingface.co/datasets/virattt/financial-qa-10K
+DEFAULT_HF_DATASET = "virattt/financial-qa-10K"
+DEFAULT_HF_CONFIG = None
+DEFAULT_HF_SPLIT = "train"
+DEFAULT_QUESTION_FIELD = "question"
+DEFAULT_CONTEXT_FIELD = "context"
+DEFAULT_ANSWER_FIELD = "answer"
+
 _WS_RE = re.compile(r"\s+")
 
 
@@ -50,20 +64,62 @@ def _normalize(text: str) -> str:
     return _WS_RE.sub(" ", text)
 
 
+def _token_f1(gold: str, pred: str) -> float:
+    gold_tokens = _normalize(gold).split()
+    pred_tokens = _normalize(pred).split()
+    if not gold_tokens or not pred_tokens:
+        return float(gold_tokens == pred_tokens)
+    common = Counter(gold_tokens) & Counter(pred_tokens)
+    num_same = sum(common.values())
+    if num_same == 0:
+        return 0.0
+    precision = num_same / len(pred_tokens)
+    recall = num_same / len(gold_tokens)
+    return 2 * precision * recall / (precision + recall)
+
+
 @register_task("fin_qa")
 class FinancialQATask(Task):
     name = "fin_qa"
 
-    def __init__(self, data_path: str | None = None):
+    def __init__(
+        self,
+        data_path: str | None = None,
+        hf_dataset: str | None = None,
+        hf_config: str | None = DEFAULT_HF_CONFIG,
+        hf_split: str = DEFAULT_HF_SPLIT,
+        question_field: str = DEFAULT_QUESTION_FIELD,
+        context_field: str = DEFAULT_CONTEXT_FIELD,
+        answer_field: str = DEFAULT_ANSWER_FIELD,
+    ):
         self.data_path = data_path
+        self.hf_dataset = hf_dataset
+        self.hf_config = hf_config
+        self.hf_split = hf_split
+        self.question_field = question_field
+        self.context_field = context_field
+        self.answer_field = answer_field
+
+    def _load_from_hf(self, limit: int | None) -> list[dict]:
+        ds = load_hf_split(self.hf_dataset, self.hf_config, self.hf_split, limit)
+        return [
+            {
+                "question": row[self.question_field],
+                "context": row[self.context_field],
+                "answer": row[self.answer_field],
+            }
+            for row in ds
+        ]
 
     def load_examples(self, limit: int | None = None) -> list[Example]:
         if self.data_path:
             rows = [json.loads(line) for line in Path(self.data_path).read_text().splitlines() if line.strip()]
+            if limit is not None:
+                rows = rows[:limit]
+        elif self.hf_dataset:
+            rows = self._load_from_hf(limit)
         else:
-            rows = _DEMO_EXAMPLES
-        if limit is not None:
-            rows = rows[:limit]
+            rows = _DEMO_EXAMPLES[:limit] if limit is not None else _DEMO_EXAMPLES
         return [
             Example(
                 id=f"fin_qa-{i}",
@@ -81,6 +137,11 @@ class FinancialQATask(Task):
 
     def compute_metrics(self, golds: list[str], preds: list[str]) -> dict[str, float]:
         if not golds:
-            return {"exact_match": float("nan"), "support": 0}
-        matches = sum(1 for g, p in zip(golds, preds) if _normalize(g) == _normalize(p))
-        return {"exact_match": matches / len(golds), "support": len(golds)}
+            return {"exact_match": float("nan"), "token_f1": float("nan"), "support": 0}
+        exact = sum(1 for g, p in zip(golds, preds) if _normalize(g) == _normalize(p))
+        f1_scores = [_token_f1(g, p) for g, p in zip(golds, preds)]
+        return {
+            "exact_match": exact / len(golds),
+            "token_f1": sum(f1_scores) / len(f1_scores),
+            "support": len(golds),
+        }
