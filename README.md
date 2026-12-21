@@ -1,5 +1,7 @@
 # NumGuard
 
+[![CI](https://github.com/vivekpatil111/NumGuard/actions/workflows/ci.yml/badge.svg)](https://github.com/vivekpatil111/NumGuard/actions/workflows/ci.yml)
+
 A small, pluggable evaluation harness for testing LLMs on financial NLP and
 prediction tasks: sentiment classification, headline-driven price direction,
 and short-answer financial QA — against any model backend (OpenAI, Anthropic,
