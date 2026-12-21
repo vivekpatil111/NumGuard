@@ -1,0 +1,110 @@
+# NumGuard
+
+A small, pluggable evaluation harness for testing LLMs on financial NLP and
+prediction tasks: sentiment classification, headline-driven price direction,
+and short-answer financial QA — against any model backend (OpenAI, Anthropic,
+a local Hugging Face model, or a deterministic test double).
+
+## Install
+
+```bash
+git clone https://github.com/vivekpatil111/NumGuard.git
+cd NumGuard
+pip install -e .
+```
+
+Model backends are optional extras, so the base install stays light:
+
+```bash
+pip install -e ".[openai]"      # OpenAI backend
+pip install -e ".[anthropic]"   # Anthropic backend
+pip install -e ".[hf]"          # local Hugging Face models (torch + transformers)
+pip install -e ".[dev]"         # pytest, for running the test suite
+```
+
+## Quick start
+
+```bash
+# See what's available
+numguard list-tasks
+numguard list-models
+
+# Run a model on a task (OpenAI backend shown; needs OPENAI_API_KEY)
+numguard eval --task fin_sentiment --model openai:gpt-4o-mini --limit 10 --output results/sentiment.json
+
+# No API key? Try the deterministic echo backend, useful for smoke-testing the harness itself
+numguard eval --task headline_direction --model echo:up --limit 5
+
+# Combine saved runs into one table
+numguard leaderboard results/*.json
+```
+
+## Tasks
+
+| Task | Name | What it measures |
+| --- | --- | --- |
+| Financial sentiment | `fin_sentiment` | 3-way classification: positive / negative / neutral |
+| Headline direction | `headline_direction` | Binary: does the headline imply the stock goes up or down |
+| Financial QA | `fin_qa` | Short-answer extraction from a context passage, scored by (normalized) exact match |
+
+Each task ships with a small built-in demo dataset so it runs with zero setup.
+For real evaluation, point it at your own data with `--data-path your_data.jsonl`
+(one JSON object per line; see each task's module under `numguard/tasks/` for
+the expected fields).
+
+## Model backends
+
+| Backend | Spec example | Notes |
+| --- | --- | --- |
+| OpenAI | `openai:gpt-4o-mini` | Needs `OPENAI_API_KEY` |
+| Anthropic | `anthropic:claude-sonnet-5-5` | Needs `ANTHROPIC_API_KEY` |
+| Local Hugging Face | `hf:org/model-name` | Runs on-device; `hf` extra required |
+| Echo (test double) | `echo:<label>` | Always returns `<label>`, no network — for tests/CI |
+
+## Architecture
+
+- `numguard/tasks/base.py` — `Task` interface: load examples, build a prompt,
+  parse the model's output, and score a run.
+- `numguard/models/base.py` — `ModelBackend` interface: one `generate(prompt)` method.
+- `numguard/registry.py` — name → class lookup, so new tasks/backends register
+  themselves with a decorator and the CLI picks them up automatically.
+- `numguard/runner.py` — wires a task and a backend together and collects results.
+- `numguard/metrics.py` — accuracy, macro-F1, and multiclass MCC, implemented
+  in pure Python (no sklearn/numpy dependency).
+
+## Adding a new task
+
+```python
+from numguard.registry import register_task
+from numguard.tasks.base import Example, Task
+
+@register_task("my_task")
+class MyTask(Task):
+    name = "my_task"
+
+    def load_examples(self, limit=None):
+        ...  # return list[Example]
+
+    def build_prompt(self, example):
+        ...  # return str
+
+    def parse_prediction(self, example, raw_output):
+        ...  # return the predicted label/value
+
+    def compute_metrics(self, golds, preds):
+        ...  # return dict[str, float]
+```
+
+Import the module once (e.g. from `numguard/tasks/__init__.py`) and it shows
+up in `numguard list-tasks`.
+
+## Tests
+
+```bash
+pip install -e ".[dev]"
+pytest
+```
+
+## License
+
+MIT — see [LICENSE](LICENSE).

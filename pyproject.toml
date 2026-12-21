@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "numguard"
+version = "0.1.0"
+description = "A small, pluggable evaluation harness for financial LLMs."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "vivekpatil111" }]
+dependencies = [
+    "tqdm>=4.65",
+]
+
+[project.optional-dependencies]
+openai = ["openai>=1.0"]
+anthropic = ["anthropic>=0.25"]
+hf = ["torch>=2.0", "transformers>=4.40"]
+dev = ["pytest>=7.0"]
+
+[project.scripts]
+numguard = "numguard.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["numguard*"]
