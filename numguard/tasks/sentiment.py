@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 from ..metrics import classification_report
+from ..prompting import build_few_shot_prompt, check_num_shots
 from ..registry import register_task
 from .base import Example, Task
 from .hf_utils import load_hf_split
@@ -30,11 +31,18 @@ _DEMO_EXAMPLES = [
     {"text": "A new partnership is expected to open significant growth opportunities abroad.", "label": "positive"},
 ]
 
-PROMPT_TEMPLATE = """Classify the sentiment of the following financial statement as exactly one
-of: positive, negative, neutral. Answer with a single word only.
+INSTRUCTION = (
+    "Classify the sentiment of the following financial statement as exactly one of: "
+    "positive, negative, neutral. Answer with a single word only."
+)
 
-Statement: {text}
-Sentiment:"""
+# Fixed exemplars used for few-shot prompting (num_shots > 0). Kept separate from
+# _DEMO_EXAMPLES and any real dataset, so a shot is never also the item being scored.
+FEW_SHOT_EXAMPLES = [
+    {"text": "Net income rose 12% on higher transaction volumes.", "label": "positive"},
+    {"text": "The company restated prior-year earnings after an internal audit found errors.", "label": "negative"},
+    {"text": "The firm will present its quarterly results on the usual schedule next Tuesday.", "label": "neutral"},
+]
 
 
 # Defaults point at FinanceInc/auditor_sentiment, a public sentence-level financial
@@ -64,7 +72,9 @@ class FinancialSentimentTask(Task):
         text_field: str = DEFAULT_TEXT_FIELD,
         label_field: str = DEFAULT_LABEL_FIELD,
         label_map: dict[int, str] | None = None,
+        num_shots: int = 0,
     ):
+        check_num_shots(num_shots, len(FEW_SHOT_EXAMPLES), self.name)
         self.data_path = data_path
         self.hf_dataset = hf_dataset
         self.hf_config = hf_config
@@ -75,6 +85,7 @@ class FinancialSentimentTask(Task):
         # them, else fall back to DEFAULT_LABEL_MAP only for the default dataset, whose
         # int labels are known but not stored as a ClassLabel.
         self.label_map = label_map
+        self.num_shots = num_shots
 
     def _load_from_hf(self, limit: int | None) -> list[dict]:
         ds = load_hf_split(self.hf_dataset, self.hf_config, self.hf_split, limit)
@@ -111,8 +122,13 @@ class FinancialSentimentTask(Task):
             for i, row in enumerate(rows)
         ]
 
+    def _format_shot(self, shot: dict) -> str:
+        return f"Statement: {shot['text']}\nSentiment: {shot['label']}"
+
     def build_prompt(self, example: Example) -> str:
-        return PROMPT_TEMPLATE.format(text=example.inputs["text"])
+        shots = FEW_SHOT_EXAMPLES[: self.num_shots]
+        query = f"Statement: {example.inputs['text']}\nSentiment:"
+        return build_few_shot_prompt(INSTRUCTION, shots, self._format_shot, query)
 
     def parse_prediction(self, example: Example, raw_output: str) -> str:
         cleaned = raw_output.strip().lower().strip(".")

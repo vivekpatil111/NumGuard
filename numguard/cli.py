@@ -22,6 +22,8 @@ def _cmd_eval(args: argparse.Namespace) -> None:
             task_kwargs["hf_config"] = args.hf_config
         if args.hf_split:
             task_kwargs["hf_split"] = args.hf_split
+    if args.num_shots:
+        task_kwargs["num_shots"] = args.num_shots
 
     result = run_eval(
         task_name=args.task,
@@ -69,6 +71,7 @@ def build_parser() -> argparse.ArgumentParser:
     eval_parser.add_argument("--hf-dataset", default=None, help="Hugging Face dataset repo to load real data from")
     eval_parser.add_argument("--hf-config", default=None, help="Dataset config/subset name, if the dataset has one")
     eval_parser.add_argument("--hf-split", default=None, help="Dataset split, e.g. train/test (task-specific default otherwise)")
+    eval_parser.add_argument("--num-shots", type=int, default=0, help="Few-shot exemplars to prepend to each prompt")
     eval_parser.add_argument("--max-tokens", type=int, default=16)
     eval_parser.add_argument("--temperature", type=float, default=0.0)
     eval_parser.add_argument("--output", default=None, help="Where to save the full JSON result")

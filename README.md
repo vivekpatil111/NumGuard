@@ -38,6 +38,9 @@ numguard eval --task fin_sentiment --model openai:gpt-4o-mini --limit 10 --outpu
 # No API key? Try the deterministic echo backend, useful for smoke-testing the harness itself
 numguard eval --task headline_direction --model echo:up --limit 5
 
+# Few-shot: prepend built-in exemplars to every prompt
+numguard eval --task fin_sentiment --model openai:gpt-4o-mini --num-shots 2 --limit 10
+
 # Combine saved runs into one table
 numguard leaderboard results/*.json
 ```
@@ -78,6 +81,23 @@ numguard eval --task fin_qa --model openai:gpt-4o-mini \
 `--hf-config` and `--hf-split` are also available to point at a different config
 or split of the same dataset, or of a different one entirely (field names can be
 overridden from Python; see each task's constructor).
+
+## Few-shot prompting
+
+Pass `--num-shots N` to prepend N fixed demonstration examples to every prompt,
+before the item being scored. Each task ships its own small, original set of
+exemplars (`FEW_SHOT_EXAMPLES` in its module), kept separate from both the demo
+data and any real dataset, so a shot is never also the item being evaluated:
+
+| Task | Max `--num-shots` |
+| --- | --- |
+| `fin_sentiment` | 3 |
+| `headline_direction` | 2 |
+| `fin_qa` | 2 |
+
+`--num-shots 0` (the default) is plain zero-shot prompting. Requesting more
+shots than a task has exemplars raises a clear error rather than silently
+truncating.
 
 ## Model backends
 

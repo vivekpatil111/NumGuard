@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 from ..metrics import classification_report
+from ..prompting import build_few_shot_prompt, check_num_shots
 from ..registry import register_task
 from .base import Example, Task
 from .hf_utils import load_hf_split
@@ -25,11 +26,17 @@ _DEMO_EXAMPLES = [
     {"headline": "Miner halts operations after safety incident at flagship site", "label": "down"},
 ]
 
-PROMPT_TEMPLATE = """Based on this financial news headline, will the company's stock price most
-likely go up or down in the short term? Answer with a single word: up or down.
+INSTRUCTION = (
+    "Based on this financial news headline, will the company's stock price most likely go "
+    "up or down in the short term? Answer with a single word: up or down."
+)
 
-Headline: {headline}
-Direction:"""
+# Fixed exemplars used for few-shot prompting (num_shots > 0). Kept separate from
+# _DEMO_EXAMPLES and any real dataset, so a shot is never also the item being scored.
+FEW_SHOT_EXAMPLES = [
+    {"headline": "Insurer raises full-year profit outlook after strong underwriting results", "label": "up"},
+    {"headline": "Telecom operator loses major contract to a lower-cost rival", "label": "down"},
+]
 
 # Defaults point at zeroshot/twitter-financial-news-sentiment, a public finance-tweet
 # sentiment dataset labeled Bearish/Bullish/Neutral. We reuse it for this binary
@@ -56,7 +63,9 @@ class HeadlineDirectionTask(Task):
         text_field: str = DEFAULT_TEXT_FIELD,
         label_field: str = DEFAULT_LABEL_FIELD,
         label_map: dict[int, str] | None = None,
+        num_shots: int = 0,
     ):
+        check_num_shots(num_shots, len(FEW_SHOT_EXAMPLES), self.name)
         self.data_path = data_path
         self.hf_dataset = hf_dataset
         self.hf_config = hf_config
@@ -64,6 +73,7 @@ class HeadlineDirectionTask(Task):
         self.text_field = text_field
         self.label_field = label_field
         self.label_map = label_map
+        self.num_shots = num_shots
 
     def _load_from_hf(self, limit: int | None) -> list[dict]:
         # Load the whole split (no slice) first: this dataset has a third, "neutral"
@@ -101,8 +111,13 @@ class HeadlineDirectionTask(Task):
             for i, row in enumerate(rows)
         ]
 
+    def _format_shot(self, shot: dict) -> str:
+        return f"Headline: {shot['headline']}\nDirection: {shot['label']}"
+
     def build_prompt(self, example: Example) -> str:
-        return PROMPT_TEMPLATE.format(headline=example.inputs["headline"])
+        shots = FEW_SHOT_EXAMPLES[: self.num_shots]
+        query = f"Headline: {example.inputs['headline']}\nDirection:"
+        return build_few_shot_prompt(INSTRUCTION, shots, self._format_shot, query)
 
     def parse_prediction(self, example: Example, raw_output: str) -> str:
         cleaned = raw_output.strip().lower()
