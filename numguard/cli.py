@@ -13,13 +13,23 @@ from .runner import run_eval
 
 
 def _cmd_eval(args: argparse.Namespace) -> None:
+    task_kwargs = {}
+    if args.data_path:
+        task_kwargs["data_path"] = args.data_path
+    if args.hf_dataset:
+        task_kwargs["hf_dataset"] = args.hf_dataset
+        if args.hf_config:
+            task_kwargs["hf_config"] = args.hf_config
+        if args.hf_split:
+            task_kwargs["hf_split"] = args.hf_split
+
     result = run_eval(
         task_name=args.task,
         model_spec=args.model,
         limit=args.limit,
         max_tokens=args.max_tokens,
         temperature=args.temperature,
-        task_kwargs={"data_path": args.data_path} if args.data_path else None,
+        task_kwargs=task_kwargs or None,
         progress=not args.no_progress,
     )
     print(format_metrics_table([result.to_dict()]))
@@ -56,6 +66,9 @@ def build_parser() -> argparse.ArgumentParser:
     eval_parser.add_argument("--model", required=True, help="backend:model_id, e.g. openai:gpt-4o-mini")
     eval_parser.add_argument("--limit", type=int, default=None, help="Max number of examples to evaluate")
     eval_parser.add_argument("--data-path", default=None, help="Path to a JSONL file to override the demo data")
+    eval_parser.add_argument("--hf-dataset", default=None, help="Hugging Face dataset repo to load real data from")
+    eval_parser.add_argument("--hf-config", default=None, help="Dataset config/subset name, if the dataset has one")
+    eval_parser.add_argument("--hf-split", default=None, help="Dataset split, e.g. train/test (task-specific default otherwise)")
     eval_parser.add_argument("--max-tokens", type=int, default=16)
     eval_parser.add_argument("--temperature", type=float, default=0.0)
     eval_parser.add_argument("--output", default=None, help="Where to save the full JSON result")

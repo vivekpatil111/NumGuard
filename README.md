@@ -19,6 +19,7 @@ Model backends are optional extras, so the base install stays light:
 pip install -e ".[openai]"      # OpenAI backend
 pip install -e ".[anthropic]"   # Anthropic backend
 pip install -e ".[hf]"          # local Hugging Face models (torch + transformers)
+pip install -e ".[data]"        # load real datasets from the Hugging Face Hub
 pip install -e ".[dev]"         # pytest, for running the test suite
 ```
 
@@ -48,9 +49,23 @@ numguard leaderboard results/*.json
 | Financial QA | `fin_qa` | Short-answer extraction from a context passage, scored by (normalized) exact match |
 
 Each task ships with a small built-in demo dataset so it runs with zero setup.
-For real evaluation, point it at your own data with `--data-path your_data.jsonl`
-(one JSON object per line; see each task's module under `numguard/tasks/` for
-the expected fields).
+For real evaluation, either:
+
+- point it at a Hugging Face dataset with `--hf-dataset`, or
+- point it at your own data with `--data-path your_data.jsonl` (one JSON object
+  per line; see each task's module under `numguard/tasks/` for the expected fields).
+
+`fin_sentiment` defaults to [FinanceInc/auditor_sentiment](https://huggingface.co/datasets/FinanceInc/auditor_sentiment)
+(sentence-level financial sentiment, labeled negative/neutral/positive) when
+`--hf-dataset` is passed with no dataset name:
+
+```bash
+pip install -e ".[data]"
+numguard eval --task fin_sentiment --model echo:neutral --hf-dataset FinanceInc/auditor_sentiment
+# or point at a different split / a different dataset entirely:
+numguard eval --task fin_sentiment --model openai:gpt-4o-mini \
+    --hf-dataset FinanceInc/auditor_sentiment --hf-split train --limit 100
+```
 
 ## Model backends
 
